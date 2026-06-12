@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>チャンク・フラッシュカード</title>
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+            background-color: #f8fafc;
+            touch-action: manipulation; /* スマホでのズーム誤爆防止 */
+        }
+
+        /* 3Dフリップ用ユーティリティ */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+        
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+
+        .flipped {
+            transform: rotateY(180deg);
+        }
+
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+
+        .flip-card-front {
+            background-color: #ffffff;
+            border: 4px solid #f1f5f9;
+            color: #1e293b;
+        }
+
+        .flip-card-back {
+            background-color: #3b82f6; /* Tailwind Blue 500 */
+            color: #ffffff;
+            transform: rotateY(180deg);
+        }
+
+        /* スライドイン・アニメーション */
+        .slide-in-right {
+            animation: slideInRight 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(50px) scale(0.95); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // 助動詞と条件・仮定の全テキストデータ
+        const rawText = `
+        4 助動詞（1）
+        Warm-Up Exercises
+
+        01: You must not [mustn't] use / your cell phone / in class.
+        あなたは使ってはいけない / あなたの携帯電話を / 授業中に。
+
+        02: Jason's story cannot [can't] be true. / He always tells / lies.
+        ジェイソンの話は真実であるはずがない。 / 彼はいつも言う / 嘘を。
+
+        03: The class representative must [has to] attend / today's meeting.
+        学級委員は出席しなければならない / 今日の会議に。
+
+        04: You should [ought to] stop / thinking / negatively / all the time / if you want / to be successful.
+        あなたはやめるべきだ / 考えることを / 消極的に / いつも / あなたが望むなら / 成功する状態であることを（成功することを）。
+
+        05: You may [can] participate / in club activities / after the extra class is over.
+        あなたは参加してもよい / 部活動に / 補習が終わったあとに。
+
+        06: When I was a child, / I could read / music, / but I can't / now.
+        私が子どもだった時、 / 私は読むことができた / 楽譜を、 / しかし私はできない / 今は。
+
+        07: Shinji should [ought to] be here / at 11:30. / He told / me / he'd take / the 10:30 train.
+        シンジはここにいるはずだ / 11時30分には。 / 彼は話した / 私に / 彼が乗ると / 10時30分の電車に。
+
+        08: Anyone must have / some good points. / We should [ought to] look for / them / to get along / with others.
+        誰でも持っているにちがいない / いくらかの長所を。 / 私たちは探すべきだ / それらを / うまくやっていくために / 他人と。
+
+        Exercises in English Composition
+
+        09: You must not [cannot] take / pictures / at this shrine.
+        あなたは撮ってはいけない / 写真を / この神社で。
+
+        10: I must [have to] go / to a hair salon / before the rainy season / since my hair has got long.
+        私は行かなければならない / 美容室へ / 梅雨の前に / 私の髪が長くなったので。
+
+        11: You may [can] leave / the room / after you hand in [submit] / your answer sheet.
+        あなたは退室してよい / その部屋を / あなたが提出したあとに / あなたの解答用紙を。
+
+        12: This species / of butterfly / cannot [can't] live / in the Kanto area.
+        この種は / チョウの / 生息しているはずがない / 関東地方に。
+
+        13: Some foreign tourists think / most Japanese people should [ought to] understand / English / to some extent.
+        中には思っている外国人旅行者もいる / たいていの日本人は理解するはずだと / 英語を / ある程度。
+
+        14: My uncle was finally able to pass / the judicial [bar] examination / last year.
+        私の叔父はついに合格することができた / 司法試験に / 昨年に。
+
+        15: The consumption tax hike must affect / family budgets / a lot.
+        消費税増税は影響を与えるにちがいない / 家計に / 大きく。
+
+        16: Our generation should [ought to] be more interested / in the future / of Japan, / too.
+        私たちの世代もより関心を持つべきだ / 将来について / 日本の、 / 〜もまた。
+
+        17: A computer system failure / in one country / may [might / could] affect / everywhere / in the world.
+        コンピュータシステムの不具合が / ひとつの国における / 影響を与えるかもしれない / あらゆるところに / 世界中の。
+
+        18: I must [have to] finish / the report / for Mr. Milton's chemistry class / by Monday morning.
+        私は終わらせないといけない / そのレポートを / ミルトン先生の化学の授業のための / 月曜日の朝までに。
+
+        5 助動詞（2）
+        Warm-Up Exercises
+
+        01: I can't find / my homework / in my bag. / I must have left / it / at home.
+        私は見つけることができない / 私の宿題を / カバンの中に。 / 私は置いてきてしまったにちがいない / それを / 家に。
+
+        02: Jane sent / me / an email / by mistake. / She may [might / could] have been in a hurry.
+        ジェーンは送ってきた / 私に / Eメールを / 間違えて。 / 彼女は急いでいたのかもしれない。
+
+        03: The comedy duo cannot [can't] have won / the Comedy Grand Prix. / They are not funny.
+        そのお笑いコンビが優勝したはずがない / お笑いグランプリで。 / 彼らは面白くない。
+
+        04: You should [ought to] have come / to the junior high school reunion. / It was fun.
+        あなたは来るべきだったのに / 中学校の同窓会に。 / それは楽しかった。
+
+        05: Sayaka cannot [can't] have said / such a thing / to you. / You must have heard / it / wrong.
+        サヤカが言ったはずがない / そのようなことを / あなたに。 / あなたは聞いたにちがいない / それを / 間違って。
+
+        06: Ryo should not [ought not to] have left / his girlfriend. / He will soon regret / his decision.
+        リョウは別れるべきではなかったのに / 彼のガールフレンドと。 / 彼はすぐに後悔するだろう / 自分の決断を。
+
+        07: Aya wasn't surprised / to hear / the news. / She may [might / could] have already known / it.
+        アヤは驚かなかった / 聞いて / その知らせを。 / 彼女はすでに知っていたのかもしれない / それを。
+
+        08: There used to be a big slide / in this park. / I wonder / when it was gone.
+        以前は大きなすべり台があった / この公園に。 / 私は〜だろうかと思う / いつそれがなくなったのか。
+
+        Exercises in English Composition
+
+        09: That team may [might / could] have adopted / a new practice method. / They have improved / their skills.
+        あのチームは取り入れたのかもしれない / 新しい練習方法を。 / 彼らは上達させた / 自分たちの技術を。
+
+        10: I should [ought to] have practiced / my presentation / more. / I made / some mistakes / while giving / it.
+        私は練習しておくべきだった / 自分のプレゼンを / もっと。 / 私はしてしまった / いくつかの間違いを / 行っている間に / それを。
+
+        11: My computer cannot [can't] have caught / a computer virus / because I have installed / anti-virus software / in it.
+        私のコンピュータが感染したはずがない / コンピュータウイルスに / 私がインストールしているのだから / ウイルス対策ソフトを / その中に。
+
+        12: I would [used to] often fight / over games / with my brother / when we were children.
+        私はよくケンカをしたものだ / ゲームのことで / 私の兄と / 私たちが子どもだった頃。
+
+        13: I should not [ought not to] have changed / the answer / to the last question. / The original answer was correct.
+        私は変える（直す）べきではなかった / その答えを / 最後の設問への。 / もとの答えが正解だった。
+
+        14: The garbage truck may [might / could] not have come / yesterday. / There is still a lot of garbage left.
+        ゴミ収集車は来なかったのかもしれない / 昨日は。 / まだたくさんのゴミが残っている状態がある（残っている）。
+
+        15: The front door cannot [can't] have been unlocked / because I checked / it / after locking / it.
+        玄関のドアが開いていたはずがない / 私が確認したのだから / それを / カギをかけた後に / それに。
+
+        16: I should have asked / him / for his contact information. / I may [might] not be able to see / him / ever again.
+        私は聞いて（求めて）おくべきだった / 彼に / 彼の連絡先を。 / 私は会うことができないかもしれない / 彼に / もう二度と。
+
+        17: John must have left / his glasses / in the kitchen.
+        ジョンは置き忘れたにちがいない / 彼のメガネを / 台所に。
+
+        18: Many scholars used to think / that the world was flat / and that if you went / to the edge / of it, / you would fall off.
+        多くの学者はかつて考えていた / 世界は平らであると / そしてあなたが行くと / 端へ / その（世界の）、 / あなたは落ちてしまうだろうと。
+
+        6 条件・仮定（1）
+        Warm-Up Exercises
+
+        01: If your cell phone is not out of range, / please let / me / use / it.
+        あなたの携帯電話が圏外でないなら、 / どうかさせてください / 私に / 使うように / それを。
+
+        02: If there were 25 hours / in a day, / I could sleep / for one more hour.
+        25時間があるなら / 1日に、 / 私は眠ることができるのに / あと1時間。
+
+        03: The sports festival will be postponed / if it is raining / at six / in the morning / tomorrow.
+        体育祭は延期されるだろう / 雨が降っているなら / 6時に / 朝の / 明日の。
+
+        04: If I were a parent, / I would listen / to my children's opinions / more.
+        私が親なら、 / 私は耳を傾けるのに / 私の子どもの意見に / もっと。
+
+        05: If I had not dropped / the baton, / we could have won / the relay race.
+        私が落としていなかったら / バトンを、 / 私たちは勝つことができたのに / リレー競技で。
+
+        06: If I had / an American friend, / my English would improve / rapidly.
+        私が持っていれば（いれば） / アメリカ人の友人を、 / 私の英語は上達するのに / 速く。
+
+        07: If I had left / school / earlier, / I could have seen / the drama shooting / by chance.
+        私が出ていれば / 学校を / もっと早く、 / 私は見ることができたのに / ドラマの撮影を / 偶然に。
+
+        08: If there had been nothing wrong / with my car, / I would have been in time / for the live concert.
+        ゼロの悪いこと（故障）があったなら（何も故障が起きなければ） / 私の車に、 / 私は間に合っていたのに / ライブコンサートに。
+
+        Exercises in English Composition
+
+        09: If my mother had not helped / me, / I could not have done / well / in my studies and club activities.
+        私の母が助けてくれなかったら / 私を、 / 私はできなかっただろう / うまく / 勉強と部活動において。
+
+        10: If you could travel / beyond time and space, / which would you like to go to, / the past or the future?
+        あなたが旅行できるとしたら / 時空を超えて、 / どちらにあなたは行きたいですか、 / 過去かまたは未来か？
+
+        11: If I won / first prize / in the lottery, / I would travel / around the world.
+        私が当たったら / 一等を / 宝くじで、 / 私は旅行するだろう / 世界中を。
+
+        12: If I had started / studying / for the test / last week, / I would not need / to stay up / all night / tonight.
+        私が始めていたら / 勉強することを / テストのために / 先週、 / 私は必要ないのに / 起きている（徹夜する） / 一晩中 / 今夜。
+
+        13: If there were no baseball practice / this weekend, / I would go / shopping / with my friends.
+        ゼロの野球の練習があれば（野球の練習がなければ） / 今週末に、 / 私は行くだろう / 買い物に / 私の友だちと。
+
+        14: If I had had / a little more courage, / I could have declared / my love / to her.
+        私が持っていたら / もう少しの勇気を、 / 私は告白できたのに / 私の愛を / 彼女に。
+
+        15: If I had been born / in an English speaking country, / I would not have to study / English / so hard.
+        私が生まれていたなら / 英語を話す国に、 / 私は勉強する必要はないのに / 英語を / こんなに一生懸命。
+
+        16: If everyone had / the same personality and way of thinking, / there would be no conflict / in the world.
+        全員が持っているとしたら / 同じ性格や考え方を、 / ゼロの争いごとがあるだろう（争いごとはないだろう） / 世の中に。
+
+        17: If I had had / more money, / I would have gone / to an American language school / to study / English.
+        私が持っていたら / もっと多くのお金を、 / 私は行っただろう / アメリカの語学学校に / 勉強するために / 英語を。
+
+        18: If humans could fly / in the sky / like birds, / they would never get lost.
+        人間が飛べたなら / 空を / 鳥のように、 / 彼らは決して道に迷うことはないだろう。
+        `;
+
+        // テキストをパースしてカードオブジェクトの配列を生成する関数
+        function parseData(text) {
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l !== '');
+            let cards = [];
+            let currentChapter = "Unknown";
+            let qCounter = 1;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                
+                // Chapter（単元）の検出例: "4 助動詞（1）" または "STEP"
+                if (/^\d+\s+[^/]+$/.test(line) || line.startsWith('STEP ')) {
+                    currentChapter = line;
+                    qCounter = 1;
+                    continue;
+                }
+
+                // 英語行の条件: '/'を含み、かつ日本語文字を含まない
+                if (line.includes('/') && !/[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9faf]/.test(line)) {
+                    // ラベル（例: "01:"）を削除
+                    let enLine = line.replace(/^(FRAME \d+:|\d+:|[A-Z]:)\s*/, '');
+                    const enChunks = enLine.split('/').map(s => s.trim()).filter(s => s !== '');
+                    
+                    // 次の行が日本語訳の行かチェック
+                    if (i + 1 < lines.length) {
+                        const nextLine = lines[i+1];
+                        if (nextLine.includes('/') && /[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9faf]/.test(nextLine)) {
+                            let jaLine = nextLine.replace(/^(FRAME \d+:|\d+:|[A-Z]:)\s*/, '');
+                            const jaChunks = jaLine.split('/').map(s => s.trim()).filter(s => s !== '');
+                            
+                            // チャンク数が一致していれば問題として追加
+                            if (enChunks.length === jaChunks.length && enChunks.length > 0) {
+                                const fullEn = enChunks.join(' ');
+                                const fullJa = jaChunks.join('');
+                                
+                                enChunks.forEach((enChunk, idx) => {
+                                    cards.push({
+                                        id: `card_${cards.length}`,
+                                        chapter: currentChapter,
+                                        qNum: qCounter,
+                                        chunkIndex: idx + 1,
+                                        totalChunks: enChunks.length,
+                                        enChunk: enChunk,
+                                        jaChunk: jaChunks[idx],
+                                        fullEn: fullEn,
+                                        fullJa: fullJa
+                                    });
+                                });
+                                qCounter++;
+                                i++; // 日本語行を消費してスキップ
+                            }
+                        }
+                    }
+                }
+            }
+            return cards;
+        }
+
+        const { useState, useEffect } = React;
+
+        function App() {
+            // アプリケーション全体の状態
+            const [gameState, setGameState] = useState('menu'); // 'menu', 'playing', 'result'
+            const [allCards, setAllCards] = useState([]);
+            
+            // ゲームプレイ関連の状態
+            const [activeDeck, setActiveDeck] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [isFlipped, setIsFlipped] = useState(false);
+            const [sessionStats, setSessionStats] = useState({ correct: 0, total: 0 });
+
+            // 復習リスト (localStorageに保存)
+            const [reviewList, setReviewList] = useState(() => {
+                const saved = localStorage.getItem('chunkFlashcardsReview');
+                return saved ? JSON.parse(saved) : [];
+            });
+
+            // データの初期ロード
+            useEffect(() => {
+                const parsed = parseData(rawText);
+                setAllCards(parsed);
+            }, []);
+
+            // 復習リストの永続化
+            useEffect(() => {
+                localStorage.setItem('chunkFlashcardsReview', JSON.stringify(reviewList));
+            }, [reviewList]);
+
+            // ゲーム開始処理
+            const startGame = (mode) => {
+                let deck = [];
+                if (mode === 'all') {
+                    // 全カードを順番に
+                    deck = [...allCards];
+                } else if (mode === 'review') {
+                    // 復習リストに入っているカードだけを抽出
+                    deck = allCards.filter(c => reviewList.includes(c.id));
+                }
+
+                if (deck.length === 0) return;
+
+                setActiveDeck(deck);
+                setCurrentIndex(0);
+                setIsFlipped(false);
+                setSessionStats({ correct: 0, total: deck.length });
+                setGameState('playing');
+            };
+
+            // アクションボタン処理 (⭕️ / ❌)
+            const handleAnswer = (isCorrect) => {
+                if (!isFlipped) return; // 裏返る前は無効
+
+                const currentCard = activeDeck[currentIndex];
+                
+                if (isCorrect) {
+                    setSessionStats(prev => ({ ...prev, correct: prev.correct + 1 }));
+                    // もし復習リストに入っていたら、正解したので外す
+                    setReviewList(prev => prev.filter(id => id !== currentCard.id));
+                } else {
+                    // 不正解なら復習リストに追加 (重複防止)
+                    if (!reviewList.includes(currentCard.id)) {
+                        setReviewList(prev => [...prev, currentCard.id]);
+                    }
+                }
+
+                // 次へ進む (setTimeoutを排除し即座に更新)
+                if (currentIndex + 1 < activeDeck.length) {
+                    setIsFlipped(false);
+                    setCurrentIndex(prev => prev + 1);
+                } else {
+                    setGameState('result');
+                }
+            };
+
+            // ================== MENU STATE ==================
+            if (gameState === 'menu') {
+                return (
+                    <div className="flex flex-col items-center justify-center min-h-screen p-4">
+                        <h1 className="text-3xl md:text-5xl font-black text-slate-800 mb-2 text-center drop-shadow-sm">
+                            チャンク・フラッシュカード
+                        </h1>
+                        <p className="text-slate-500 mb-8 font-medium text-center">
+                            日本語を見て、即座に英語を組み立てるトレーニング
+                        </p>
+
+                        <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-8 border border-slate-100">
+                            {/* ステータス表示 */}
+                            <div className="mb-6 flex justify-between items-center bg-blue-50 p-4 rounded-2xl border border-blue-100">
+                                <div>
+                                    <p className="text-sm text-blue-600 font-bold">総収録チャンク数</p>
+                                    <p className="text-2xl font-black text-blue-800">{allCards.length}</p>
+                                </div>
+                                <div className="text-right">
+                                    <p className="text-sm text-red-500 font-bold">ストックされた弱点</p>
+                                    <p className="text-2xl font-black text-red-600">{reviewList.length}</p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-4">
+                                <button 
+                                    onClick={() => startGame('all')}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-6 rounded-2xl shadow-md transition transform hover:-translate-y-1 active:scale-95 flex justify-between items-center"
+                                >
+                                    <span>最初からすべて学ぶ</span>
+                                    <span className="text-xl">👉</span>
+                                </button>
+                                
+                                <button 
+                                    onClick={() => startGame('review')}
+                                    disabled={reviewList.length === 0}
+                                    className={`w-full font-bold py-4 px-6 rounded-2xl shadow-sm transition flex justify-between items-center border-2 ${
+                                        reviewList.length > 0 
+                                        ? 'bg-white text-red-500 border-red-200 hover:bg-red-50 hover:border-red-300 active:scale-95' 
+                                        : 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+                                    }`}
+                                >
+                                    <span>ストックを復習する</span>
+                                    <span className="text-xl">{reviewList.length > 0 ? '🔥' : '✔️'}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // ================== RESULT STATE ==================
+            if (gameState === 'result') {
+                const accuracy = Math.round((sessionStats.correct / sessionStats.total) * 100);
+                return (
+                    <div className="flex flex-col items-center justify-center min-h-screen p-4">
+                        <div className="bg-white rounded-3xl p-10 max-w-md w-full shadow-2xl text-center border border-slate-100">
+                            <h2 className="text-3xl font-bold text-slate-800 mb-2">完了！🎉</h2>
+                            <p className="text-slate-500 mb-6 font-medium">お疲れ様でした。</p>
+                            
+                            <div className="flex justify-center items-end gap-2 mb-8">
+                                <div className="text-7xl font-black text-blue-500">{accuracy}<span className="text-3xl text-blue-300">%</span></div>
+                            </div>
+                            
+                            <div className="flex justify-around mb-8 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400">正解数</p>
+                                    <p className="text-xl font-bold text-blue-600">{sessionStats.correct}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400">ストック追加</p>
+                                    <p className="text-xl font-bold text-red-500">{sessionStats.total - sessionStats.correct}</p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                {reviewList.length > 0 && (
+                                    <button 
+                                        onClick={() => startGame('review')}
+                                        className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-4 px-6 rounded-xl shadow-md transition active:scale-95"
+                                    >
+                                        ストックをすぐ復習 🔥
+                                    </button>
+                                )}
+                                <button 
+                                    onClick={() => setGameState('menu')}
+                                    className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-4 px-6 rounded-xl shadow-sm transition active:scale-95"
+                                >
+                                    メニューに戻る 🏠
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // ================== PLAYING STATE ==================
+            const card = activeDeck[currentIndex];
+            if (!card) return null;
+            
+            const progress = Math.round((currentIndex / activeDeck.length) * 100);
+
+            return (
+                <div className="flex flex-col min-h-screen max-w-2xl mx-auto p-4 md:p-6 pb-8">
+                    
+                    {/* ヘッダー＆プログレスバー */}
+                    <header className="flex justify-between items-center mb-6">
+                        <button 
+                            onClick={() => setGameState('menu')}
+                            className="text-slate-400 hover:text-slate-600 font-bold bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-100 transition active:scale-95"
+                        >
+                            終了
+                        </button>
+                        <div className="text-right">
+                            <p className="text-sm font-bold text-slate-500 mb-1">
+                                {currentIndex + 1} / {activeDeck.length} チャンク
+                            </p>
+                            <div className="w-32 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div className="h-full bg-blue-500 transition-all duration-300" style={{width: `${progress}%`}}></div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* 文脈情報 */}
+                    <div className="mb-4 text-center">
+                        <span className="inline-block bg-slate-200 text-slate-600 text-xs font-bold px-2 py-1 rounded mb-2">
+                            {card.chapter} - Q.{card.qNum} ({card.chunkIndex}/{card.totalChunks})
+                        </span>
+                        <p className="text-sm text-slate-500 px-4 line-clamp-2">「{card.fullJa}」</p>
+                    </div>
+
+                    {/* フリップカードエリア */}
+                    {/* currentIndexが変わるたびに key が変わり、スライドアニメーションが再発火する */}
+                    <div key={`card-container-${currentIndex}`} className="flex-grow flex flex-col justify-center slide-in-right">
+                        <div className="w-full h-72 md:h-80 perspective-1000">
+                            {/* カード内側の回転制御 */}
+                            <div 
+                                className={`flip-card-inner cursor-pointer ${isFlipped ? 'flipped' : ''}`}
+                                onClick={() => !isFlipped && setIsFlipped(true)}
+                                role="button"
+                                tabIndex={0}
+                            >
+                                {/* 表面 (日本語) */}
+                                <div className="flip-card-front hover:border-blue-300 transition-colors group">
+                                    <h2 className="text-2xl md:text-3xl lg:text-4xl font-black text-slate-800 text-center leading-tight">
+                                        {card.jaChunk}
+                                    </h2>
+                                    <p className="absolute bottom-6 text-slate-400 font-medium text-sm group-hover:text-blue-500 transition-colors animate-pulse">
+                                        タップして英語を確認 👉
+                                    </p>
+                                </div>
+
+                                {/* 裏面 (英語) */}
+                                <div className="flip-card-back cursor-default">
+                                    <h2 className="text-3xl md:text-4xl lg:text-5xl font-black text-white text-center leading-tight mb-6">
+                                        {card.enChunk}
+                                    </h2>
+                                    <div className="bg-white/10 p-3 rounded-xl max-w-sm w-full mx-auto">
+                                        <p className="text-blue-100 text-xs mb-1 text-center">文脈での使われ方:</p>
+                                        <p className="text-white text-sm font-serif italic text-center opacity-90 leading-relaxed">
+                                            {card.fullEn}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 判定ボタン (位置を固定し、カードが裏返るまではグレーアウト) */}
+                    <div className="mt-8 mb-4 grid grid-cols-2 gap-4">
+                        <button 
+                            disabled={!isFlipped}
+                            onClick={() => handleAnswer(false)}
+                            className={`py-4 md:py-5 border-2 font-bold text-lg rounded-2xl transition-all flex flex-col items-center justify-center ${
+                                isFlipped 
+                                ? 'bg-white border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 shadow-sm active:scale-95 cursor-pointer' 
+                                : 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed opacity-70'
+                            }`}
+                        >
+                            <span className="text-2xl mb-1">❌</span>
+                            <span className="text-xs md:text-sm">もう一度（ストック）</span>
+                        </button>
+                        
+                        <button 
+                            disabled={!isFlipped}
+                            onClick={() => handleAnswer(true)}
+                            className={`py-4 md:py-5 font-bold text-lg rounded-2xl transition-all flex flex-col items-center justify-center ${
+                                isFlipped 
+                                ? 'bg-blue-500 hover:bg-blue-600 text-white shadow-md shadow-blue-500/30 active:scale-95 cursor-pointer' 
+                                : 'bg-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                            }`}
+                        >
+                            <span className="text-2xl mb-1">⭕️</span>
+                            <span className="text-xs md:text-sm">できた！（次へ）</span>
+                        </button>
+                    </div>
+
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
